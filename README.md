@@ -168,9 +168,6 @@ ComfyUI-Seedance-API-QAQ/
 │   ├── docker-compose.yml
 │   ├── config.example.json      # 代理配置模板
 │   └── README.md                # 代理服务部署指南
-└── web/
-    └── js/
-        └── seedance_upload.js   # 前端扩展
 ```
 
 ## 致谢
