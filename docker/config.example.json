@@ -1,0 +1,9 @@
+{
+    "tos_endpoint": "tos-cn-beijing.volces.com",
+    "tos_bucket": "seedance-temp",
+    "tos_ak": "填入你的 TOS AK",
+    "tos_sk": "填入你的 TOS SK",
+    "proxy_token": "自定义一个密钥，和节点侧保持一致",
+    "port": 9527,
+    "max_file_size_mb": 200
+}

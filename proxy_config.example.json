@@ -1,0 +1,4 @@
+{
+    "proxy_url": "http://你的NAS地址:9527",
+    "proxy_token": "与 docker/config.json 中的 proxy_token 保持一致"
+}

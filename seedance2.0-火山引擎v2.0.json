@@ -1,0 +1,1331 @@
+{
+  "id": "300a0f3b-f515-4bac-bc38-31196dfa55c6",
+  "revision": 0,
+  "last_node_id": 33,
+  "last_link_id": 35,
+  "nodes": [
+    {
+      "id": 13,
+      "type": "Note",
+      "pos": [
+        -1531.112811968364,
+        717.581117950655
+      ],
+      "size": [
+        1206.15625,
+        1869.125
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "## 基础必填参数\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `api_key` | STRING | — | — | 火山引擎 API Key，用于鉴权 |\n| `model_id` | STRING | — | — | 模型 ID 或 Endpoint ID，决定调用哪个 Seedance 模型 |\n| `prompt` | STRING | — | 中文≤500字，英文≤1000词 | 文本提示词，描述你想生成的视频内容。字数过多模型可能忽略细节 |\n\n## 视频输出控制\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `resolution` | 下拉选择 | `720p` | `480p` / `720p` | 视频分辨率。Seedance 2.0 不支持 1080p |\n| `ratio` | 下拉选择 | `adaptive` | `adaptive` / `16:9` / `9:16` / `1:1` / `4:3` / `3:4` / `21:9` | 视频宽高比。`adaptive` 表示模型根据输入自动选择最合适的比例 |\n| `duration` | INT | `-1` | `-1` 或 `4~15` | 视频时长（秒）。`-1` 为智能自动选择，模型自行决定最合适的长度 |\n| `seed` | INT | `-1` | `-1` 或 `0~4294967295` | 随机种子。`-1` 每次随机生成不同结果；固定数值可让相同提示词产出相似结果（不保证完全一致） |\n| `watermark` | BOOLEAN | `False` | `True` / `False` | `True`：视频右下角添加火山引擎水印；`False`：无水印 |\n\n## 音频控制\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `generate_audio` | BOOLEAN | `False` | `True` / `False` | `True`：模型自动生成与画面同步的人声、音效、背景音乐（建议对话内容放在双引号内）；`False`：输出无声视频。生成的有声视频均为单声道 |\n\n## 视频接力（续写）\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `return_last_frame` | BOOLEAN | `False` | `True` / `False` | `True`：任务完成后额外返回视频尾帧图片（PNG，无水印，与视频同分辨率）。可将该尾帧连接到下一个节点的 `first_frame` 输入，实现多段视频无缝衔接 |\n\n## 联网搜索\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `enable_web_search` | BOOLEAN | `False` | `True` / `False` | `True`：开启联网搜索工具，模型根据提示词自主判断是否搜索互联网内容（如商品外观、天气场景、新闻事件等），提升生成视频的时效性和准确性，但会增加一定时延 |\n\n## 任务管理\n\n| 参数名 | 类型 | 默认值 | 取值范围 | 效果说明 |\n|---|---|---|---|---|\n| `execution_expires_after` | INT | `172800`（48小时） | `3600~259200`（1小时~3天） | 任务超时阈值（秒）。超过该时间后任务自动终止并标记为 `expired`。建议根据业务场景合理设置，避免长时间占用资源 |\n| `safety_identifier` | STRING | 空 | 英文字符串，≤64字符 | 终端用户唯一标识符，用于安全审计。建议传入用户名/ID的哈希值，避免泄露隐私 |\n\n## 图片输入（可选）\n\n| 输入端口 | 类型 | 数量限制 | 效果说明 | 使用场景 |\n|---|---|---|---|---|\n| `first_frame` | IMAGE | 1 张 | 首帧图，严格控制视频第一帧的画面内容 | 图生视频-首帧 |\n| `last_frame` | IMAGE | 1 张 | 尾帧图，严格控制视频最后一帧的画面内容。首尾帧宽高比不一致时以首帧为主，尾帧自动裁剪适配 | 图生视频-首尾帧 |\n| `ref_image_1` ~ `ref_image_9` | IMAGE | 每端口 1 张，共 1~9 张 | 参考图，提供风格、角色、场景等参考信息。模型不会严格复制参考图，而是提取其中的元素融入视频 | 多模态参考生视频 |\n\n### 三种图片场景互斥规则\n\n| 场景 | 需要连接的端口 | 说明 |\n|---|---|---|\n| 图生视频-首帧 | 仅 `first_frame` | 只控制开头画面 |\n| 图生视频-首尾帧 | `first_frame` + `last_frame` | 控制开头和结尾画面，模型生成中间过渡 |\n| 多模态参考生视频 | `ref_image_1~9`（可搭配参考视频/音频） | 提供参考素材，模型自由创作。可通过提示词间接指定某张参考图作为首帧/尾帧 |\n\n> 首帧/尾帧模式 和 参考图模式 **不可混用**。如果你同时连了 `first_frame` 和 `ref_image_1`，API 会报错。\n\n### 参考图提示词技巧\n\n| 写法 | 示例 | 效果 |\n|---|---|---|\n| 自然语言（简单场景） | `戴眼镜的男生和柯基坐在草坪上` | 模型自行理解多张图的组合关系 |\n| 编号指定（推荐） | `[图1]戴眼镜的男生和[图2]的柯基坐在[图3]的草坪上` | 明确指定每张参考图对应的元素，遵循效果更好 |\n\n## 视频输入（可选）\n\n| 输入端口 | 类型 | 数量限制 | 效果说明 |\n|---|---|---|---|\n| `ref_video_1` ~ `ref_video_3` | STRING（本地路径） | 每端口 1 个，共 1~3 个 | 参考视频，用于视频编辑、视频延长、视频风格迁移等 |\n\n### 参考视频要求\n\n| 限制项 | 要求 |\n|---|---|\n| 格式 | mp4、mov |\n| 分辨率 | 480p、720p |\n| 单个时长 | 2~15 秒 |\n| 总时长 | 所有视频合计 ≤ 15 秒 |\n| 单个大小 | ≤ 50 MB |\n| 帧率 | 24~60 FPS |\n| 宽高比 | 0.4~2.5 |\n| 宽高像素 | 300~6000 px |\n| 总像素数 | 宽×高 在 409600~927408 之间 |\n\n## 音频输入（可选）\n\n| 输入端口 | 类型 | 数量限制 | 效果说明 |\n|---|---|---|---|\n| `ref_audio_1` ~ `ref_audio_3` | STRING（本地路径） | 每端口 1 段，共 1~3 段 | 参考音频，模型会参考音频内容生成匹配的有声视频。不可单独输入音频，必须至少搭配 1 个参考视频或图片 |\n\n### 参考音频要求\n\n| 限制项 | 要求 |\n|---|---|\n| 格式 | wav、mp3 |\n| 单段时长 | 2~15 秒 |\n| 总时长 | 所有音频合计 ≤ 15 秒 |\n| 单个大小 | ≤ 15 MB |\n\n## 节点输出端口\n\n| 输出端口 | 类型 | 说明 |\n|---|---|---|\n| `video_frames` | IMAGE | 视频的所有帧组成的图像序列（Batch），连接到 `Video Combine` 节点可合成 MP4 并预览播放 |\n| `last_frame_image` | IMAGE | 视频尾帧图片（需开启 `return_last_frame`）。可直接连到下一个 Seedance 节点的 `first_frame` 实现视频接力 |\n| `video_path` | STRING | 视频在本地磁盘的保存路径，如 `E:/AI/ComfyUI/output/seedance_1234567890.mp4` |"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 20,
+      "type": "SeedanceLoadAudio",
+      "pos": [
+        -121.37966818963827,
+        909.0955260234888
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 4,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "audio_path",
+          "type": "STRING",
+          "links": [
+            20
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SeedanceLoadAudio",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        }
+      },
+      "widgets_values": [
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 19,
+      "type": "SeedanceLoadVideo",
+      "pos": [
+        -113.0440339372274,
+        1077.0944308407768
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 4,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "video_path",
+          "type": "STRING",
+          "links": [
+            19
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SeedanceLoadVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        }
+      },
+      "widgets_values": [
+        "@虎扑的步行街 的个人主页 - 微博_2.mp4",
+        ""
+      ]
+    },
+    {
+      "id": 17,
+      "type": "PreviewImage",
+      "pos": [
+        2033.0388287783687,
+        1564.815123542651
+      ],
+      "size": [
+        225,
+        280
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 17
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.2",
+        "Node name for S&R": "PreviewImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 15,
+      "type": "CR Prompt Text",
+      "pos": [
+        -170.71206659608288,
+        1481.18821642113
+      ],
+      "size": [
+        367.7588316695037,
+        108
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "提示词",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "提示词文本",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            10
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "title": "seedance2模型",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text",
+        "ttNbgOverride": {
+          "bgcolor": "#533",
+          "groupcolor": "#A88",
+          "color": "#322"
+        },
+        "ue_properties": {
+          "version": "7.5.1",
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "doubao-seedance-2-0-260128"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 8,
+      "type": "LoadImage",
+      "pos": [
+        -166.74813985621358,
+        410.2564159908758
+      ],
+      "size": [
+        270,
+        340
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "label": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            22
+          ]
+        },
+        {
+          "label": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.2",
+        "Node name for S&R": "LoadImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "战斗截图1.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 31,
+      "type": "LoadImage",
+      "pos": [
+        281.0033571023829,
+        358.6779733231534
+      ],
+      "size": [
+        270,
+        340
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "label": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            31
+          ]
+        },
+        {
+          "label": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.2",
+        "Node name for S&R": "LoadImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "战斗截图2.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 32,
+      "type": "LoadImage",
+      "pos": [
+        696.4828806673596,
+        346.26138798237577
+      ],
+      "size": [
+        270,
+        340
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "label": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            32
+          ]
+        },
+        {
+          "label": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.2",
+        "Node name for S&R": "LoadImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "战斗截图3.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 33,
+      "type": "LoadImage",
+      "pos": [
+        1105.2765177956676,
+        342.4408346019436
+      ],
+      "size": [
+        270,
+        340
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "label": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            33
+          ]
+        },
+        {
+          "label": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.2",
+        "Node name for S&R": "LoadImage",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "战斗截图4.jpg",
+        "image"
+      ]
+    },
+    {
+      "id": 21,
+      "type": "VHS_VideoCombine",
+      "pos": [
+        2323.538676166205,
+        640.1530720689238
+      ],
+      "size": [
+        698.6392211914062,
+        1554.4697265625
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 21
+        },
+        {
+          "label": "音频",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 35
+        },
+        {
+          "label": "批次管理",
+          "name": "meta_batch",
+          "shape": 7,
+          "type": "VHS_BatchManager",
+          "link": null
+        },
+        {
+          "label": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "label": "帧率",
+          "name": "frame_rate",
+          "type": "FLOAT",
+          "widget": {
+            "name": "frame_rate"
+          },
+          "link": null
+        },
+        {
+          "label": "循环次数",
+          "name": "loop_count",
+          "type": "INT",
+          "widget": {
+            "name": "loop_count"
+          },
+          "link": null
+        },
+        {
+          "label": "文件名前缀",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "label": "格式",
+          "name": "format",
+          "type": "COMBO",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        },
+        {
+          "label": "Ping-Pong",
+          "name": "pingpong",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "pingpong"
+          },
+          "link": null
+        },
+        {
+          "label": "保存到输出文件夹",
+          "name": "save_output",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_output"
+          },
+          "link": null
+        },
+        {
+          "label": "保存元数据",
+          "name": "save_metadata",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_metadata"
+          },
+          "link": null
+        },
+        {
+          "label": "修剪音频",
+          "name": "trim_to_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "trim_to_audio"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "文件名",
+          "name": "Filenames",
+          "type": "VHS_FILENAMES",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-videohelpersuite",
+        "ver": "0a75c7958fe320efcb052f1d9f8451fd20c730a8",
+        "Node name for S&R": "VHS_VideoCombine",
+        "ue_properties": {
+          "version": "7.8",
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": {
+        "frame_rate": 30,
+        "loop_count": 0,
+        "filename_prefix": "seedance",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": true,
+        "pingpong": false,
+        "save_output": true,
+        "videopreview": {
+          "paused": false,
+          "hidden": false,
+          "params": {
+            "filename": "seedance_1775809780.mp4",
+            "workflow": "seedance_1775809780.png",
+            "fullpath": "G:\\ComfyUI\\output\\seedance_1775809780.mp4",
+            "format": "video/h264-mp4",
+            "subfolder": "",
+            "type": "output",
+            "frame_rate": 30
+          }
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "CR Prompt Text",
+      "pos": [
+        310.74235368555384,
+        1295.7331817351092
+      ],
+      "size": [
+        525.3860779554827,
+        666.5728033353619
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "提示词",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "提示词文本",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            13
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "title": "提示词输入",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text",
+        "ttNbgOverride": {
+          "bgcolor": "#533",
+          "groupcolor": "#A88",
+          "color": "#322"
+        },
+        "ue_properties": {
+          "version": "7.5.1",
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "@图片1作为首帧画面，@图片2、@图片3、@图片4分别作为画面中段和结尾的视觉参考。\n\n0-3秒画面：卡通健身房场景中，蓝发男孩从画面底部中央闪蓝色光效登场站上紫色方台，绿发少女闪绿色光效出现在左侧绿色圆台，拳击兔闪红色光效跳上右侧绿色圆台。三人就位瞬间，画面中央爆出燃烧的金色火焰艺术字\"START！\"，字体燃烧抖动两秒后碎裂消散。紧接着冰淇淋、汉堡等美食小怪从画面上方陆续涌入场内。\n\n3-7秒画面：主角团三人同步开火。绿发少女甩动绿色跳绳横向抽击扇形范围，蓝色男孩双手举起蓝色能量枪向前发射蓝色闪电能量波，拳击兔双拳连续甩出红色火焰拳击手套飞向怪物。美食小怪被各色光波击中后身体扭曲翻滚弹出画面，每击败一个小怪金币和糖果从它身体周围爆散弹出叮当作响。\n\n7-11秒画面：怪物数量暴增，冰淇淋、汉堡、披萨、甜甜圈、可乐瓶密集成潮从上方压来。主角团攻击频率拉满，蓝色闪电波、绿色跳绳弧光、红色火焰拳套不间断连射，满屏技能光效交织碰撞。怪物潮被密集光波连续轰击，金币糖果满屏弹射，画面节奏加速至1.5倍速，清怪爽感拉满。\n\n11-15秒画面：画面顶部杠铃形状经验条从左到右快速充满变为全亮金色状态。经验条充满瞬间弹出三张技能卡牌从下向上滑入：蓝色卡牌、紫色卡牌、金色卡牌。画面中出现手指光标点击选中右侧金色卡牌，卡牌发光放大后触发壶铃风暴，多个灰色壶铃从天而降旋转砸向怪物潮引发大范围爆炸冲击波，冲击波扩散将所有怪物清屏，满屏金币糖果飞溅。\n\n整体风格：鲜艳明快的卡通游戏风格，竖屏9:16比例。镜头保持俯拍固定视角。不要背景音乐，但是保留音效。背景音效角色攻击配有对应音效——蓝色闪电滋滋电流声、跳绳呼啸破风声、拳击砰砰重击声，怪物被击飞时夸张弹飞音效，金币掉落清脆叮当声，壶铃爆炸时轰隆冲击音效。\n"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 30,
+      "type": "SaveVideo",
+      "pos": [
+        1532.870412237168,
+        1256.6042044381047
+      ],
+      "size": [
+        270,
+        578
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 28
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.18.1",
+        "Node name for S&R": "SaveVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        }
+      },
+      "widgets_values": [
+        "video/ComfyUI",
+        "mp4",
+        "h264"
+      ]
+    },
+    {
+      "id": 23,
+      "type": "Note",
+      "pos": [
+        697.2769802429493,
+        698.6073576932482
+      ],
+      "size": [
+        511.36158865360017,
+        324.66310284098654
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "首尾帧模式：\n  fires_frame:首帧\n  last_grame:尾帧\n\n多模态参考模式：\n  ref_image_1：参考图1\n  ref_image_2：参考图2\n  ref_image_3：参考图3\n  ......\n\n注意：\n首尾帧模式下，不可使用参考视频"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 27,
+      "type": "SaveFileToPath",
+      "pos": [
+        1768.4160795425937,
+        947.5199543157875
+      ],
+      "size": [
+        270,
+        170
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "shape": 7,
+          "type": "VIDEO",
+          "link": 29
+        },
+        {
+          "name": "vhs_filenames",
+          "shape": 7,
+          "type": "VHS_FILENAMES",
+          "link": 23
+        },
+        {
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "name": "file_path",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "file_path"
+          },
+          "link": 34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved_path",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "aux_id": "polaris6668/comfyui-PolarisNodes",
+        "ver": "c5fc3d409f59d8cdd6d5fbd9b7a29a2501eb1fad",
+        "Node name for S&R": "SaveFileToPath",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        }
+      },
+      "widgets_values": [
+        "E:\\test",
+        "",
+        false,
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "Seedance2APINode",
+      "pos": [
+        930.0639425222604,
+        1114.2538096464577
+      ],
+      "size": [
+        504.9375,
+        1005.3125
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "first_frame",
+          "name": "first_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "last_frame",
+          "name": "last_frame",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "ref_image_1",
+          "name": "ref_image_1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 22
+        },
+        {
+          "label": "ref_image_2",
+          "name": "ref_image_2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 31
+        },
+        {
+          "label": "ref_image_3",
+          "name": "ref_image_3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 32
+        },
+        {
+          "label": "ref_image_4",
+          "name": "ref_image_4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 33
+        },
+        {
+          "label": "ref_image_5",
+          "name": "ref_image_5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "ref_image_6",
+          "name": "ref_image_6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "ref_image_7",
+          "name": "ref_image_7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "ref_image_8",
+          "name": "ref_image_8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "ref_image_9",
+          "name": "ref_image_9",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "label": "api_key",
+          "name": "api_key",
+          "type": "STRING",
+          "widget": {
+            "name": "api_key"
+          },
+          "link": 11
+        },
+        {
+          "label": "model_id",
+          "name": "model_id",
+          "type": "STRING",
+          "widget": {
+            "name": "model_id"
+          },
+          "link": 10
+        },
+        {
+          "label": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 13
+        },
+        {
+          "label": "resolution",
+          "name": "resolution",
+          "type": "COMBO",
+          "widget": {
+            "name": "resolution"
+          },
+          "link": null
+        },
+        {
+          "label": "ratio",
+          "name": "ratio",
+          "type": "COMBO",
+          "widget": {
+            "name": "ratio"
+          },
+          "link": null
+        },
+        {
+          "label": "duration",
+          "name": "duration",
+          "type": "INT",
+          "widget": {
+            "name": "duration"
+          },
+          "link": null
+        },
+        {
+          "label": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "label": "generate_audio",
+          "name": "generate_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "generate_audio"
+          },
+          "link": null
+        },
+        {
+          "label": "watermark",
+          "name": "watermark",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "watermark"
+          },
+          "link": null
+        },
+        {
+          "label": "return_last_frame",
+          "name": "return_last_frame",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "return_last_frame"
+          },
+          "link": null
+        },
+        {
+          "label": "enable_web_search",
+          "name": "enable_web_search",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "enable_web_search"
+          },
+          "link": null
+        },
+        {
+          "label": "execution_expires_after",
+          "name": "execution_expires_after",
+          "type": "INT",
+          "widget": {
+            "name": "execution_expires_after"
+          },
+          "link": null
+        },
+        {
+          "label": "ref_video_1",
+          "name": "ref_video_1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_video_1"
+          },
+          "link": 19
+        },
+        {
+          "label": "ref_video_2",
+          "name": "ref_video_2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_video_2"
+          },
+          "link": null
+        },
+        {
+          "label": "ref_video_3",
+          "name": "ref_video_3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_video_3"
+          },
+          "link": null
+        },
+        {
+          "label": "ref_audio_1",
+          "name": "ref_audio_1",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_audio_1"
+          },
+          "link": 20
+        },
+        {
+          "label": "ref_audio_2",
+          "name": "ref_audio_2",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_audio_2"
+          },
+          "link": null
+        },
+        {
+          "label": "ref_audio_3",
+          "name": "ref_audio_3",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "ref_audio_3"
+          },
+          "link": null
+        },
+        {
+          "label": "safety_identifier",
+          "name": "safety_identifier",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "safety_identifier"
+          },
+          "link": null
+        },
+        {
+          "label": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "video_frames",
+          "name": "video_frames",
+          "type": "IMAGE",
+          "links": [
+            21
+          ]
+        },
+        {
+          "label": "last_frame_image",
+          "name": "last_frame_image",
+          "type": "IMAGE",
+          "links": [
+            17
+          ]
+        },
+        {
+          "label": "video_path",
+          "name": "video_path",
+          "type": "STRING",
+          "links": [
+            34
+          ]
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": [
+            28,
+            29
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            35
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "Seedance2APINode",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "api_key": true,
+            "model_id": true,
+            "prompt": true,
+            "resolution": true,
+            "ratio": true,
+            "duration": true,
+            "seed": true,
+            "generate_audio": true,
+            "watermark": true,
+            "return_last_frame": true,
+            "enable_web_search": true,
+            "execution_expires_after": true,
+            "ref_video_1": true,
+            "ref_video_2": true,
+            "ref_video_3": true,
+            "ref_audio_1": true,
+            "ref_audio_2": true,
+            "ref_audio_3": true,
+            "safety_identifier": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "",
+        "doubao-seedance-2-0-260128",
+        "",
+        "720p",
+        "9:16",
+        15,
+        3704605370,
+        "randomize",
+        true,
+        false,
+        false,
+        false,
+        172800,
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "id": 14,
+      "type": "CR Prompt Text",
+      "pos": [
+        -181.0897537683782,
+        1240.5255993039307
+      ],
+      "size": [
+        379.0728882624496,
+        108
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "提示词",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "提示词文本",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            11
+          ]
+        },
+        {
+          "label": "show_help",
+          "name": "show_help",
+          "type": "STRING"
+        }
+      ],
+      "title": "seedanceAPI",
+      "properties": {
+        "cnr_id": "ComfyUI_Comfyroll_CustomNodes",
+        "ver": "d78b780ae43fcf8c6b7c6505e6ffb4584281ceca",
+        "Node name for S&R": "CR Prompt Text",
+        "ttNbgOverride": {
+          "bgcolor": "#533",
+          "groupcolor": "#A88",
+          "color": "#322"
+        },
+        "ue_properties": {
+          "version": "7.5.1",
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "0"
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    }
+  ],
+  "links": [
+    [
+      10,
+      15,
+      0,
+      7,
+      12,
+      "STRING"
+    ],
+    [
+      11,
+      14,
+      0,
+      7,
+      11,
+      "STRING"
+    ],
+    [
+      13,
+      16,
+      0,
+      7,
+      13,
+      "STRING"
+    ],
+    [
+      17,
+      7,
+      1,
+      17,
+      0,
+      "IMAGE"
+    ],
+    [
+      19,
+      19,
+      0,
+      7,
+      23,
+      "STRING"
+    ],
+    [
+      20,
+      20,
+      0,
+      7,
+      26,
+      "STRING"
+    ],
+    [
+      21,
+      7,
+      0,
+      21,
+      0,
+      "IMAGE"
+    ],
+    [
+      22,
+      8,
+      0,
+      7,
+      2,
+      "IMAGE"
+    ],
+    [
+      23,
+      21,
+      0,
+      27,
+      1,
+      "VHS_FILENAMES"
+    ],
+    [
+      28,
+      7,
+      3,
+      30,
+      0,
+      "VIDEO"
+    ],
+    [
+      29,
+      7,
+      3,
+      27,
+      0,
+      "VIDEO"
+    ],
+    [
+      31,
+      31,
+      0,
+      7,
+      3,
+      "IMAGE"
+    ],
+    [
+      32,
+      32,
+      0,
+      7,
+      4,
+      "IMAGE"
+    ],
+    [
+      33,
+      33,
+      0,
+      7,
+      5,
+      "IMAGE"
+    ],
+    [
+      34,
+      7,
+      2,
+      27,
+      3,
+      "STRING"
+    ],
+    [
+      35,
+      7,
+      4,
+      21,
+      1,
+      "AUDIO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8460466499564308,
+      "offset": [
+        1313.2529330607224,
+        -490.8659048667598
+      ]
+    },
+    "workflowRendererVersion": "Vue-corrected",
+    "frontendVersion": "1.42.8",
+    "VHS_latentpreview": false,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": true,
+    "VHS_KeepIntermediate": true,
+    "ue_links": [],
+    "links_added_by_ue": []
+  },
+  "version": 0.4
+}

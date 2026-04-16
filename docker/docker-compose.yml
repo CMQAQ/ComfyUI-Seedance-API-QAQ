@@ -1,0 +1,10 @@
+version: "3"
+services:
+  tos-proxy:
+    build: .
+    container_name: tos-upload-proxy
+    restart: always
+    ports:
+      - "9527:9527"
+    volumes:
+      - ./config.json:/app/config.json:ro

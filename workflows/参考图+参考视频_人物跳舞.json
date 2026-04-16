@@ -1,0 +1,215 @@
+{
+  "last_node_id": 4,
+  "last_link_id": 3,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [50, 300],
+      "size": [270, 340],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "label": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [1]
+        },
+        {
+          "label": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": null
+        }
+      ],
+      "properties": {"Node name for S&R": "LoadImage"},
+      "widgets_values": ["", "image"],
+      "title": "参考人物图"
+    },
+    {
+      "id": 2,
+      "type": "Seedance2APINode",
+      "pos": [450, 50],
+      "size": [500, 1000],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {"name": "first_frame", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "last_frame", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_1", "type": "IMAGE", "link": 1, "shape": 7},
+        {"name": "ref_image_2", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_3", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_4", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_5", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_6", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_7", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_8", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_image_9", "type": "IMAGE", "link": null, "shape": 7},
+        {"name": "ref_video_1", "type": "VIDEO", "link": null, "shape": 7},
+        {"name": "ref_video_2", "type": "VIDEO", "link": null, "shape": 7},
+        {"name": "ref_video_3", "type": "VIDEO", "link": null, "shape": 7},
+        {"name": "ref_audio_1", "type": "AUDIO", "link": null, "shape": 7},
+        {"name": "ref_audio_2", "type": "AUDIO", "link": null, "shape": 7},
+        {"name": "ref_audio_3", "type": "AUDIO", "link": null, "shape": 7}
+      ],
+      "outputs": [
+        {"name": "video_frames", "type": "IMAGE", "links": [2]},
+        {"name": "last_frame_image", "type": "IMAGE", "links": null},
+        {"name": "video_path", "type": "STRING", "links": null},
+        {"name": "video", "type": "VIDEO", "links": null},
+        {"name": "audio", "type": "AUDIO", "links": [3]}
+      ],
+      "properties": {"Node name for S&R": "Seedance2APINode"},
+      "widgets_values": [
+        "",
+        "doubao-seedance-2-0-260128",
+        "让参考图中的人物完全模仿参考视频中的舞蹈动作，保持人物面部特征、服装和体型不变，动作节奏和幅度与参考视频一致",
+        "720p",
+        "adaptive",
+        -1,
+        -1,
+        false,
+        false,
+        false,
+        false,
+        "",
+        172800
+      ],
+      "title": "Seedance - 人物跳舞"
+    },
+    {
+      "id": 3,
+      "type": "VHS_VideoCombine",
+      "pos": [1050, 100],
+      "size": [700, 500],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "shape": 7,
+          "link": 3
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "shape": 7,
+          "link": null
+        },
+        {
+          "name": "frame_rate",
+          "type": "FLOAT",
+          "widget": {"name": "frame_rate"},
+          "link": null
+        },
+        {
+          "name": "loop_count",
+          "type": "INT",
+          "widget": {"name": "loop_count"},
+          "link": null
+        },
+        {
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {"name": "filename_prefix"},
+          "link": null
+        },
+        {
+          "name": "format",
+          "type": "COMBO",
+          "widget": {"name": "format"},
+          "link": null
+        },
+        {
+          "name": "pingpong",
+          "type": "BOOLEAN",
+          "widget": {"name": "pingpong"},
+          "link": null
+        },
+        {
+          "name": "save_output",
+          "type": "BOOLEAN",
+          "widget": {"name": "save_output"},
+          "link": null
+        },
+        {
+          "name": "save_metadata",
+          "type": "BOOLEAN",
+          "widget": {"name": "save_metadata"},
+          "link": null
+        },
+        {
+          "name": "trim_to_audio",
+          "type": "BOOLEAN",
+          "widget": {"name": "trim_to_audio"},
+          "link": null
+        }
+      ],
+      "outputs": [
+        {"name": "Filenames", "type": "VHS_FILENAMES", "links": null}
+      ],
+      "properties": {"Node name for S&R": "VHS_VideoCombine"},
+      "widgets_values": {
+        "frame_rate": 30,
+        "loop_count": 0,
+        "filename_prefix": "seedance_dance",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": false,
+        "pingpong": false,
+        "save_output": true
+      },
+      "title": "视频预览"
+    },
+    {
+      "id": 4,
+      "type": "Note",
+      "pos": [50, 700],
+      "size": [400, 300],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "## 参考图+参考视频 → 人物跳舞\n\n### 使用步骤：\n1. 左侧「参考人物图」上传人物照片\n2. Seedance 节点的 ref_video_1 端口上传舞蹈参考视频\n3. 填入 API Key\n4. 点击 Queue Prompt 运行\n\n### 说明：\n- ref_image_1：提供人物外貌特征\n- ref_video_1：提供舞蹈动作参考\n- 视频会自动上传到代理服务器再提交给 Seedance API\n- 确保插件目录下有 proxy_config.json 配置好代理地址\n\n### 注意：\n- 参考视频要求：mp4/mov，480p或720p，2~15秒，≤50MB\n- 首帧/尾帧模式 与 参考图模式不可混用\n- 此工作流使用参考图模式（ref_image），不要连 first_frame"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [1, 1, 0, 2, 2, "IMAGE"],
+    [2, 2, 0, 3, 0, "IMAGE"],
+    [3, 2, 4, 3, 1, "AUDIO"]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [0, 0]
+    }
+  },
+  "version": 0.4
+}
