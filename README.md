@@ -8,28 +8,32 @@
 
 ## 介绍
 
-一个用于 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 的 **Seedance 2.0 视频生成** 插件节点，通过火山引擎 API 实现文生视频、图生视频、参考视频风格迁移等功能。
+一个用于 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 的 **火山引擎 Seedance（2.0 / 2.5 视频生成）与 Seedream（5.0 / 5.5 图像生成）** 插件节点集，支持直连火山方舟官方 API，也支持按 Key 前缀自动分流接入企业内部代理网关。
 
-> **注意**：本插件需要 [火山引擎](https://www.volcengine.com/) 的 API Key，以及一个文件上传代理服务（用于将本地视频/音频上传到公网可访问的位置）。
+> **注意**：本插件需要 [火山引擎](https://www.volcengine.com/) 方舟 API Key（或内部网关分配的 `sk-ark-...` 密钥），以及一个文件上传代理服务（用于将 Seedance 本地参考视频/音频上传至公网可访问 URL）。
 
 ## 功能特性
 
-- **多模态输入**：支持首帧图、尾帧图、最多 9 张参考图、3 个参考视频、3 段参考音频
-- **原生 ComfyUI 类型**：视频/音频输入使用 `IO.VIDEO` / `IO.AUDIO` 原生类型，可直接连接其他节点
-- **模型下拉选择**：内置常用模型列表，无需手动输入模型 ID
-- **进度条反馈**：全流程 `ProgressBar` 进度显示
-- **资源预上传**：`SeedanceAssetUpload` 节点支持预上传资源并缓存，避免重复上传
-- **视频预处理**：自动检测参考视频分辨率/时长，不符合 API 要求时自动缩放和截断
-- **音频提取**：自动从生成视频中提取音频轨道
-- **尾帧输出**：支持 API 尾帧返回 + 视频帧兜底，可用于视频接力续写
-- **安全设计**：TOS 凭证通过代理服务器隔离，节点侧不持有任何敏感密钥
+- **Seedance 2.0 & 2.5 双独立节点**：
+  - **2.0 节点**：保持原有工作流完全兼容，支持 480p / 720p / 1080p / 4k、4~15s、首尾帧及最多 9 图 / 3 视频 / 3 音频
+  - **2.5 节点**：支持 **Text / Frames / Reference / Edit / Extend** 五种任务模式，支持 `doubao-seedance-2-5-260628` 旗舰版（480p–4k，4~30s）与 `doubao-seedance-2-5-flash-261115` 快速版（480p / 720p），配合前端脚本实现**动态渐进端口（最多 30 张参考图 / 10 段视频 / 10 段音频）**与提交前本地防呆校验
+- **Seedream 5.0 / 4.x & 5.5 双独立生图节点**：
+  - **5.0 / 4.x 节点**：支持画面比例自动按像素面积计算 8 对齐宽高、组图（`sequential_image_generation`）、0~10 张动态参考图端口
+  - **5.5 节点**：支持 `doubao-seedream-5-5-261028` 官方 1K / 1.5K / 2K 像素预设与自定义宽高动态显隐，原生支持 **透明背景（RGBA + MASK 输出）** 及 0~10 张参考图
+- **智能双通道分流（支持团队共用一份 `proxy_config.json`）**：
+  - 节点填 `sk-ark-...` → 自动走 `proxy_config.json` 中的团队网关 `api_base_url`
+  - 节点填火山原生 Key → 默认直连火山官方 `https://ark.cn-beijing.volces.com`（若配置 `force_gateway: true` 亦可强制走网关审计）
+- **原生 ComfyUI 类型与稳定体验**：原生 `IO.VIDEO` / `IO.AUDIO` / `MASK` 支持、全流程 `ProgressBar`、支持 ComfyUI 取消中断、音频提取与尾帧续写输出
 
 ## 节点列表
 
 | 节点名称 | 功能 |
 |----------|------|
-| **Seedance 2.0 API Video Gen** | 主生成节点，支持文生视频/图生视频/参考视频等全部模式 |
+| **Seedance 2.0 API Video Gen** | Seedance 2.0 / 2.0 Fast 视频生成节点（兼容已有 2.0 工作流） |
+| **Seedance 2.5 API Video Gen** | Seedance 2.5 / 2.5 Flash 独立节点（5 模式 + 动态 30 图 / 10 视频 / 10 音频 + 4~30s） |
 | **Seedance Asset Upload** | 资源预上传节点，上传一次即可在多次生成中复用 URL |
+| **Seedream 5.0 / 4.x API Image Gen** | Seedream 5.0 / 4.x 文生图与多图参考编辑节点（动态 10 图 + 组图） |
+| **Seedream 5.5 API Image Gen** | Seedream 5.5 独立生图节点（1K / 1.5K / 2K 预设 + 原生透明背景 RGBA / MASK + 动态 10 图） |
 
 ## 安装
 
@@ -156,19 +160,41 @@ Seedance API 要求参考视频/音频必须是**公网可访问的 URL**，因�
 
 ```
 ComfyUI-Seedance-API-QAQ/
-├── __init__.py                  # 节点注册
-├── seedance_api_node.py         # 主节点代码
-├── proxy_config.example.json    # 代理配置模板
-├── requirements.txt             # Python 依赖
-├── workflows/                   # 示例工作流
+├── __init__.py                     # 节点与前端 web 扩展注册
+├── seedance_api_node.py            # Seedance 2.0 节点、资源上传与智能路由核心
+├── seedance25_api_node.py          # Seedance 2.5 独立节点（5 模式 + 30/10/10 参考校验）
+├── seedream_api_node.py            # Seedream 5.0 / 4.x 生图节点
+├── seedream55_api_node.py          # Seedream 5.5 独立生图节点（透明背景 RGBA / MASK）
+├── web/                            # ComfyUI 前端扩展脚本
+│   ├── seedance25_slots.js         # Seedance 2.5 动态渐进端口（30 图 / 10 视频 / 10 音频）
+│   └── seedream55_dimensions.js    # Seedream 5.5 自定义宽高显隐 + 5.0/5.5 动态 10 图端口
+├── proxy_config.example.json       # 代理/网关公用配置模板（不含敏感密钥）
+├── requirements.txt                # Python 依赖
+├── workflows/                      # 示例工作流
 │   └── 参考+参考视频_人物跳舞.json
-├── docker/                      # 上传代理服务
-│   ├── server.py                # 代理服务主程序
+├── docker/                         # TOS 上传代理服务
+│   ├── server.py
 │   ├── Dockerfile
 │   ├── docker-compose.yml
-│   ├── config.example.json      # 代理配置模板
-│   └── README.md                # 代理服务部署指南
+│   ├── config.example.json
+│   └── README.md
 ```
+
+## 更新日志（Changelog）
+
+### v2.5.0 (2026-12-02)
+- **新增 `Seedance 2.5 API Video Gen` 独立节点**：
+  - 支持 `doubao-seedance-2-5-260628`（旗舰，480p/720p/1080p/4k，4–30s）与 `doubao-seedance-2-5-flash-261115`（快速版，480p/720p）及 `custom_model_id`；
+  - 支持 `Text` / `Frames` / `Reference` / `Edit` / `Extend` 五种模式，自动携带 `omni_reference_task_type` 并内置提交前参数与素材规格防呆校验；
+  - 新增前端扩展 `web/seedance25_slots.js`，实现参考图（最多 30 张）/ 参考视频（最多 10 段）/ 参考音频（最多 10 段）动态渐进端口；
+  - 支持 ComfyUI 中途取消中断、多图自动 JPEG 压缩防爆体及最长 30 分钟可中断轮询。
+- **新增 `Seedream 5.5 API Image Gen` 独立节点 & 升级 `Seedream 5.0 / 4.x` 节点**：
+  - 5.5 节点对接 `doubao-seedream-5-5-261028`，支持官方 1K / 1.5K / 2K 像素预设、原生透明背景（`background: transparent`）输出 `image` + `image_for_save (RGBA)` + `mask`；
+  - 5.0 / 4.x 节点支持 `aspect_ratio` + `resolution` 按像素面积自动计算 8 对齐尺寸、组图与 `request_nonce` 本地防重扣控制；
+  - 新增前端扩展 `web/seedream55_dimensions.js`，支持 5.5 自定义宽高动态显隐及 5.0/5.5 参考图动态渐进端口（最多 10 张）。
+- **升级 `Seedance 2.0 API Video Gen` 与智能路由**：
+  - 2.0 分辨率补齐 `480p / 720p / 1080p / 4k` 并新增 `custom_model_id`；
+  - 全部节点支持共用同一份 `proxy_config.json` 并按 Key 前缀自动分流：`sk-ark-...` 自动走团队网关，火山原生 Key 默认直连火山官方（支持 `force_gateway: true` 强制走网关审计）。
 
 ## 致谢
 

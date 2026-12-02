@@ -1,4 +1,6 @@
 {
-    "proxy_url": "http://你的NAS地址:9527",
-    "proxy_token": "与 docker/config.json 中的 proxy_token 保持一致"
+    "proxy_url": "http://your-gateway-host:9528",
+    "api_base_url": "http://your-gateway-host:9528",
+    "proxy_token": "可选：公共上传 Token（仅使用火山原生 Key 且需上传参考音视频时填写；使用团队网关 sk-ark-... 密钥时留空即可）",
+    "force_gateway": false
 }

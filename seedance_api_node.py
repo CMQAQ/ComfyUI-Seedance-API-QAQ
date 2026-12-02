@@ -35,8 +35,12 @@ PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 PROXY_CONFIG_PATH = os.path.join(PLUGIN_DIR, "proxy_config.json")
 
 
+DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com"
+GATEWAY_KEY_PREFIX = "sk-ark-"
+
+
 def _load_proxy_config():
-    """加载代理服务器配置，未找到时返回 None。"""
+    """加载代理/网关配置，未找到时返回 None。"""
     if not os.path.isfile(PROXY_CONFIG_PATH):
         return None
     try:
@@ -45,6 +49,40 @@ def _load_proxy_config():
     except Exception as e:
         print(f"[Seedance] 读取代理配置失败: {e}")
         return None
+
+
+def _resolve_api_connection(node_api_key=""):
+    """
+    解析 API Base URL 与有效 API Key（Seedance 2.0 / 2.5 / Seedream 共用），支持按 Key 前缀自动分流：
+    1. 节点填写了 sk-ark-... 密钥 → 自动走 proxy_config.json 配置的团队网关（api_base_url / proxy_url）。
+    2. 节点填写了火山原生 Key（非 sk-ark- 开头）→ 默认直连火山官方地址（除非配置中 force_gateway=true），
+       兼容最早一批直接用火山 Key 的成员，全员可共用同一份 proxy_config.json。
+    3. 节点 api_key 留空 → 回退读取 proxy_config.json 中的 api_key（若为 sk-ark-... 则走网关）。
+    """
+    cfg = _load_proxy_config() or {}
+    gateway_url = (cfg.get("api_base_url") or cfg.get("proxy_url") or "").strip().rstrip("/")
+    force_gateway = bool(cfg.get("force_gateway", False))
+
+    effective_key = (node_api_key or "").strip()
+    if not effective_key:
+        effective_key = (cfg.get("api_key") or "").strip()
+        if not effective_key:
+            tok = (cfg.get("proxy_token") or "").strip()
+            if tok.startswith(GATEWAY_KEY_PREFIX):
+                effective_key = tok
+
+    if effective_key.startswith(GATEWAY_KEY_PREFIX):
+        if not gateway_url:
+            raise Exception(
+                "检测到团队网关密钥 (sk-ark-...)，但未在 proxy_config.json 中配置网关地址 api_base_url。\n"
+                f"请在 {PLUGIN_DIR} 下创建/检查 proxy_config.json。"
+            )
+        return gateway_url, effective_key
+
+    if force_gateway and gateway_url:
+        return gateway_url, effective_key
+
+    return DEFAULT_ARK_BASE_URL, effective_key
 
 
 # ============ 工具函数 ============
@@ -148,13 +186,14 @@ class Seedance2APINode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "api_key": ("STRING", {"default": "", "tooltip": "火山引擎 API Key"}),
+                "api_key": ("STRING", {"default": "", "tooltip": "填 sk-ark-... 自动走团队网关；填火山原生 Key 自动直连火山；留空读 proxy_config.json"}),
                 "model_id": (cls.MODEL_CHOICES, {"default": cls.MODEL_CHOICES[0]}),
                 "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "视频描述提示词"}),
-                "resolution": (["480p", "720p"], {"default": "720p"}),
+                "resolution": (["480p", "720p", "1080p", "4k"], {"default": "720p",
+                                                                 "tooltip": "Seedance 2.0 支持 480p/720p/1080p/4k"}),
                 "ratio": (["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"], {"default": "adaptive"}),
                 "duration": ("INT", {"default": -1, "min": -1, "max": 15, "step": 1,
-                                     "tooltip": "-1 为智能自动，或填入 4~15 的整数秒"}),
+                                     "tooltip": "-1 为智能自动，或填入 4~15 的整数秒（2.5 请使用独立的 Seedance 2.5 节点）"}),
                 "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
                 "generate_audio": ("BOOLEAN", {"default": False,
                                                "tooltip": "是否生成有声视频"}),
@@ -193,6 +232,8 @@ class Seedance2APINode:
                                                   "tooltip": "终端用户唯一标识符，用于安全审计"}),
                 "execution_expires_after": ("INT", {"default": 172800, "min": 3600, "max": 259200, "step": 3600,
                                                      "tooltip": "任务超时时间（秒），默认48小时"}),
+                "custom_model_id": ("STRING", {"default": "",
+                                               "tooltip": "可选：覆盖下拉模型 ID（如填写推理接入点 ep-... 或新版本模型）"}),
             }
         }
 
@@ -214,8 +255,8 @@ class Seedance2APINode:
         return f"data:image/png;base64,{b64}"
 
     @staticmethod
-    def _upload_via_proxy(file_bytes, filename, content_type="application/octet-stream"):
-        """通过代理服务器上传文件到 TOS，返回公网 URL。"""
+    def _upload_via_proxy(file_bytes, filename, content_type="application/octet-stream", auth_token=""):
+        """通过代理/网关服务器上传文件到 TOS，返回公网 URL。"""
         config = _load_proxy_config()
         if not config:
             raise Exception(
@@ -223,16 +264,22 @@ class Seedance2APINode:
                 f"请在 {PLUGIN_DIR} 下创建 proxy_config.json，参考 proxy_config.example.json。"
             )
 
-        proxy_url = config.get("proxy_url", "").rstrip("/")
-        proxy_token = config.get("proxy_token", "")
+        proxy_url = (config.get("proxy_url") or config.get("api_base_url") or "").strip().rstrip("/")
+        # 优先使用调用方传入的团队网关 Key (sk-ark-...) 或强制走网关模式下的已登记原生火山 Key，便于后台归属到具体成员
+        caller_tok = (auth_token or "").strip()
+        if caller_tok and (caller_tok.startswith(GATEWAY_KEY_PREFIX) or bool(config.get("force_gateway", False))):
+            proxy_token = caller_tok
+        else:
+            proxy_token = (config.get("proxy_token") or config.get("api_key") or "").strip()
 
         if not proxy_url:
-            raise Exception("proxy_config.json 中缺少 proxy_url")
+            raise Exception("proxy_config.json 中缺少 proxy_url 或 api_base_url")
 
         files = {"file": (filename, file_bytes, content_type)}
         headers = {}
         if proxy_token:
             headers["X-Proxy-Token"] = proxy_token
+            headers["Authorization"] = f"Bearer {proxy_token}"
 
         resp = requests.post(
             f"{proxy_url}/upload",
@@ -423,16 +470,18 @@ class Seedance2APINode:
                        ref_image_7=None, ref_image_8=None, ref_image_9=None,
                        ref_video_1=None, ref_video_2=None, ref_video_3=None,
                        ref_audio_1=None, ref_audio_2=None, ref_audio_3=None,
-                       safety_identifier="", execution_expires_after=172800):
+                       safety_identifier="", execution_expires_after=172800,
+                       custom_model_id=""):
 
-        if not api_key or not api_key.strip():
-            raise Exception("请输入 API Key")
+        api_base_url, effective_key = _resolve_api_connection(api_key)
+        if not effective_key:
+            raise Exception("请输入 API Key，或在插件目录 proxy_config.json 中配置 api_key / proxy_token")
 
         pbar = comfy.utils.ProgressBar(100)
         pbar.update_absolute(2)
 
         headers = {
-            "Authorization": f"Bearer {api_key}",
+            "Authorization": f"Bearer {effective_key}",
             "Content-Type": "application/json",
         }
 
@@ -495,7 +544,7 @@ class Seedance2APINode:
                 with open(processed_path, "rb") as f:
                     upload_bytes = f.read()
 
-                url = self._upload_via_proxy(upload_bytes, filename, "video/mp4")
+                url = self._upload_via_proxy(upload_bytes, filename, "video/mp4", auth_token=effective_key)
                 content.append({
                     "type": "video_url",
                     "video_url": {"url": url},
@@ -513,7 +562,7 @@ class Seedance2APINode:
         for aud in ref_audios:
             wav_bytes = _audio_input_to_bytes(aud)
             if wav_bytes:
-                url = self._upload_via_proxy(wav_bytes, f"ref_audio_{aud_count}.wav", "audio/wav")
+                url = self._upload_via_proxy(wav_bytes, f"ref_audio_{aud_count}.wav", "audio/wav", auth_token=effective_key)
                 content.append({
                     "type": "audio_url",
                     "audio_url": {"url": url},
@@ -526,8 +575,9 @@ class Seedance2APINode:
         pbar.update_absolute(30)
 
         # ========== 构建请求体 ==========
+        effective_model = custom_model_id.strip() if custom_model_id and custom_model_id.strip() else model_id
         payload = {
-            "model": model_id,
+            "model": effective_model,
             "content": content,
             "resolution": resolution,
             "ratio": ratio,
@@ -548,10 +598,10 @@ class Seedance2APINode:
             payload["safety_identifier"] = safety_identifier.strip()
 
         # ========== 提交任务 ==========
-        create_url = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
+        create_url = f"{api_base_url}/api/v3/contents/generations/tasks"
         log_payload = {k: v for k, v in payload.items() if k != "content"}
         log_payload["content_items"] = len(content)
-        print(f"提交 Seedance 任务: {json.dumps(log_payload)}")
+        print(f"提交 Seedance 任务 ({create_url}): {json.dumps(log_payload)}")
 
         pbar.update_absolute(35)
 
@@ -568,7 +618,7 @@ class Seedance2APINode:
         pbar.update_absolute(40)
 
         # ========== 轮询任务状态 ==========
-        query_url = f"https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/{task_id}"
+        query_url = f"{api_base_url}/api/v3/contents/generations/tasks/{task_id}"
         video_url = None
         last_frame_url = None
 
@@ -637,9 +687,15 @@ class Seedance2APINode:
                 raise Exception(f"视频生成失败，状态: {status}, 详情: {q_data.get('error')}")
 
         # ========== 下载视频 ==========
+        if video_url.startswith("/"):
+            video_url = f"{api_base_url}{video_url}"
+        if last_frame_url and last_frame_url.startswith("/"):
+            last_frame_url = f"{api_base_url}{last_frame_url}"
         print(f"下载视频中...")
         pbar.update_absolute(92)
         video_resp = requests.get(video_url, timeout=120)
+        if video_resp.status_code != 200:
+            raise Exception(f"下载视频失败 ({video_resp.status_code}): {video_url}")
         filename = f"seedance_{int(time.time())}.mp4"
         filepath = os.path.join(self.output_dir, filename)
         with open(filepath, "wb") as f:
