@@ -40,7 +40,7 @@ ASPECT_RATIOS = [
     "9:21",
     "custom",
 ]
-RESOLUTIONS = ["2K", "4K", "1K"]
+RESOLUTIONS = ["2K", "3K", "4K", "1K"]
 REFERENCE_PORTS = tuple(f"ref_image_{i}" for i in range(1, 11))
 
 
@@ -79,24 +79,36 @@ def encode_reference_batches(batches, max_count=10):
     return encoded
 
 
-def resolve_seedream5_size(model_id, resolution, aspect_ratio, custom_size=""):
-    """解析 Seedream 5.0 / 4.x 输出尺寸：支持预设比例面积计算、auto 档位与 custom 像素宽高。"""
+def resolve_seedream5_size(model_id, resolution, aspect_ratio, custom_width=2048, custom_height=2048):
+    """解析 Seedream 5.0 / 4.x 输出尺寸：支持预设比例面积计算、auto 档位与 custom 自定义像素宽高。"""
+    lower_model = (model_id or "").lower()
+    is_50_pro = "seedream-5-0" in lower_model and "pro" in lower_model
+    is_50_lite = "seedream-5-0" in lower_model and "pro" not in lower_model
+
     if aspect_ratio == "custom":
-        s = (custom_size or "").strip()
-        m = re.fullmatch(r"([1-9][0-9]{2,4})[xX]([1-9][0-9]{2,4})", s)
-        if not m:
-            raise ValueError("custom_size 格式必须为 宽x高（如 2048x2048 或 2560x1440）。")
-        w, h = map(int, m.groups())
+        w, h = int(custom_width), int(custom_height)
+        if not (240 <= w <= 8594 and 240 <= h <= 8594):
+            raise ValueError("自定义宽高须各在 240–8594 像素之间。")
         if not (1 / 16 <= w / h <= 16):
             raise ValueError("自定义尺寸宽高比必须在 1:16 至 16:1 之间。")
+        area = w * h
+        if is_50_lite and not (3_686_400 <= area <= 16_777_216):
+            raise ValueError(
+                f"{model_id} 自定义总像素须在 3,686,400–16,777,216 之间（当前 {w}x{h} = {area:,} px，例如 2048x2048 / 2560x1440）。"
+            )
+        if is_50_pro and not (921_600 <= area <= 4_624_220):
+            raise ValueError(
+                f"{model_id} 自定义总像素须在 921,600–4,624,220 之间（当前 {w}x{h} = {area:,} px）。"
+            )
         return f"{w}x{h}"
 
     if resolution not in RESOLUTIONS:
-        raise ValueError("resolution 仅支持 1K、2K 或 4K。")
+        raise ValueError("resolution 仅支持 1K、2K、3K 或 4K。")
 
-    lower_model = model_id.lower()
-    if "seedream-5-0" in lower_model and "pro" not in lower_model and resolution == "1K":
-        raise ValueError(f"{model_id} 不支持原生 1K，请选择 2K 或 4K。")
+    if is_50_lite and resolution == "1K":
+        raise ValueError(f"{model_id} 不支持原生 1K，请选择 2K、3K 或 4K。")
+    if is_50_pro and resolution in ("3K", "4K"):
+        raise ValueError(f"{model_id} 仅支持原生 1K 或 2K，如需 3K/4K 请切换 doubao-seedream-5-0-260128。")
 
     if aspect_ratio == "auto":
         return resolution
@@ -107,7 +119,7 @@ def resolve_seedream5_size(model_id, resolution, aspect_ratio, custom_size=""):
     a, b = map(int, aspect_ratio.split(":"))
     d = gcd(a, b)
     a, b = a // d, b // d
-    pixels = {"1K": 1024 ** 2, "2K": 2048 ** 2, "4K": 4096 ** 2}[resolution]
+    pixels = {"1K": 1024 ** 2, "2K": 2048 ** 2, "3K": 3072 ** 2, "4K": 4096 ** 2}[resolution]
     scale = (isqrt(pixels // (a * b)) // 8) * 8
     w, h = a * scale, b * scale
     return f"{w}x{h}"
@@ -124,7 +136,7 @@ class SeedreamAPINode:
     ]
 
     DESCRIPTION = (
-        "火山引擎 Seedream 5.0 / 4.x 文生图与多图参考编辑（支持 0–10 张动态参考图端口、比例面积预设与组图）。"
+        "火山引擎 Seedream 5.0 / 4.x 文生图与多图参考编辑（支持 0–10 张动态参考图端口、比例面积预设、选 custom 自动展开自定义宽高与组图）。"
         "Seedream 5.5（透明背景/RGBA/1.5K）请使用独立的 Seedream 5.5 节点。"
     )
 
@@ -135,11 +147,10 @@ class SeedreamAPINode:
     def INPUT_TYPES(cls):
         optional = {
             **{name: ("IMAGE", {"tooltip": "可选参考图（按端口顺序上传，批次合计最多 10 张）"}) for name in REFERENCE_PORTS},
-            "custom_size": ("STRING", {"default": "", "tooltip": "当 aspect_ratio 选 custom 时生效，如 2560x1440"}),
             "custom_model_id": ("STRING", {"default": "", "tooltip": "可选：覆盖下拉模型 ID（如推理接入点 ep-... 或新版本）"}),
             "sequential_image_generation": (["disabled", "auto"], {"default": "disabled", "tooltip": "开启 auto 可一次生成多张组图"}),
             "max_images": ("INT", {"default": 1, "min": 1, "max": 15, "step": 1, "tooltip": "仅 sequential_image_generation=auto 时生效"}),
-            "output_format": (["png", "jpeg"], {"default": "png"}),
+            "output_format": (["auto", "png", "jpeg"], {"default": "auto", "tooltip": "auto 不显式传参（兼容全部 4.x/5.0 接入点）；选 png/jpeg 时显式指定"}),
             "response_format": (["url", "b64_json"], {"default": "url"}),
             "timeout_seconds": ("INT", {"default": 300, "min": 30, "max": 1800}),
             "request_nonce": (
@@ -164,8 +175,10 @@ class SeedreamAPINode:
                 ),
                 "model_id": (cls.MODEL_CHOICES, {"default": cls.MODEL_CHOICES[0]}),
                 "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "图像描述提示词"}),
-                "aspect_ratio": (ASPECT_RATIOS, {"default": "1:1", "tooltip": "画面比例，自动按像素面积计算 8 对齐宽高；auto 只传档位"}),
-                "resolution": (RESOLUTIONS, {"default": "2K", "tooltip": "原生分辨率档位（5.0 标准/Lite 支持 2K/4K）"}),
+                "resolution": (RESOLUTIONS, {"default": "2K", "tooltip": "原生分辨率档位（5.0 支持 2K/3K/4K；5.0 Pro 支持 1K/2K）；custom 时以宽高为准"}),
+                "aspect_ratio": (ASPECT_RATIOS, {"default": "1:1", "tooltip": "auto 只传档位；预设按面积自动 8 对齐；custom 自动展开下方自定义宽高"}),
+                "custom_width": ("INT", {"default": 2048, "min": 240, "max": 8594, "step": 1, "tooltip": "仅 aspect_ratio=custom 时显示并生效"}),
+                "custom_height": ("INT", {"default": 2048, "min": 240, "max": 8594, "step": 1, "tooltip": "仅 aspect_ratio=custom 时显示并生效"}),
                 "seed": ("INT", {"default": -1, "min": -1, "max": 2147483647, "control_after_generate": False}),
                 "watermark": ("BOOLEAN", {"default": False}),
             },
@@ -200,15 +213,16 @@ class SeedreamAPINode:
         api_key,
         model_id,
         prompt,
-        aspect_ratio="1:1",
         resolution="2K",
+        aspect_ratio="1:1",
+        custom_width=2048,
+        custom_height=2048,
         seed=-1,
         watermark=False,
-        custom_size="",
         custom_model_id="",
         sequential_image_generation="disabled",
         max_images=1,
-        output_format="png",
+        output_format="auto",
         response_format="url",
         timeout_seconds=300,
         request_nonce=0,
@@ -218,7 +232,7 @@ class SeedreamAPINode:
             raise ValueError("请输入图像生成提示词 (prompt)。")
 
         effective_model = custom_model_id.strip() if custom_model_id and custom_model_id.strip() else model_id
-        final_size = resolve_seedream5_size(effective_model, resolution, aspect_ratio, custom_size)
+        final_size = resolve_seedream5_size(effective_model, resolution, aspect_ratio, custom_width, custom_height)
 
         api_base_url, effective_key = _resolve_api_connection(api_key)
         if not effective_key:
@@ -235,10 +249,11 @@ class SeedreamAPINode:
             "prompt": prompt.strip(),
             "size": final_size,
             "watermark": bool(watermark),
-            "output_format": output_format,
             "response_format": response_format,
             "sequential_image_generation": sequential_image_generation,
         }
+        if output_format in ("png", "jpeg"):
+            payload["output_format"] = output_format
         if int(seed) >= 0:
             payload["seed"] = int(seed)
         if sequential_image_generation == "auto":

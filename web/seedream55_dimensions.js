@@ -1,6 +1,7 @@
 import { app } from "../../scripts/app.js";
 
-// 1. Seedream 5.5 自定义宽高动态显隐（对齐同事 Comfly Seedream 5.5 交互：仅当 aspect_ratio=custom 时显示 custom_width / custom_height）
+// 1. Seedream 5.0 / 4.x & Seedream 5.5 自定义宽高动态显隐：
+//    仅当 aspect_ratio === "custom" 时显示 custom_width / custom_height，其它比例自动收起
 const DIMENSIONS = ["custom_width", "custom_height"];
 const PRESET_OPTIONS = ["background", "output_format"];
 const LAYOUT_GROUP = [...DIMENSIONS, ...PRESET_OPTIONS];
@@ -22,13 +23,31 @@ function syncDimensionVisibility(node, resize = true) {
     if (!ratio) return;
     const hidden = ratio.value !== "custom";
     const fields = node.widgets.filter((w) => DIMENSIONS.includes(w.name));
+    if (!fields.length) return;
     if (fields.every((w) => w.hidden === hidden)) return;
-    const oldHeight = node.computeSize()[1];
+    const oldSize = node.computeSize();
+    const oldHeight = oldSize[1];
     for (const widget of fields) widget.hidden = hidden;
-    const minHeight = node.computeSize()[1];
-    const height = node.size[1] + (resize ? minHeight - oldHeight : 0);
-    node.setSize([node.size[0], Math.max(minHeight, height)]);
+    const minSize = node.computeSize();
+    const minHeight = minSize[1];
+    const curWidth = node.size?.[0] || minSize[0];
+    const curHeight = node.size?.[1] || oldHeight;
+    const height = curHeight + (resize ? minHeight - oldHeight : 0);
+    node.setSize([curWidth, Math.max(minHeight, height)]);
     node.setDirtyCanvas(true, true);
+}
+
+// 兼容经典 LiteGraph（仅走 widget.callback）与新版前端（走 onWidgetChanged）
+function bindRatioCallback(node) {
+    const ratio = node.widgets?.find((w) => w.name === "aspect_ratio");
+    if (!ratio || ratio._qaqDimCallbackBound) return;
+    const orig = ratio.callback;
+    ratio.callback = function (...args) {
+        const res = orig?.apply(this, args);
+        syncDimensionVisibility(node, true);
+        return res;
+    };
+    ratio._qaqDimCallbackBound = true;
 }
 
 // 2. Seedream 5.0 & 5.5 参考图渐进端口（默认展示 2 个，连上最后一个自动追加至最多 10 张）
@@ -83,10 +102,9 @@ app.registerExtension({
         const created = proto.onNodeCreated;
         proto.onNodeCreated = function (...args) {
             const result = created?.apply(this, args);
-            if (is55) {
-                arrangeWidgets(this, LAYOUT_GROUP);
-                syncDimensionVisibility(this);
-            }
+            if (is55) arrangeWidgets(this, LAYOUT_GROUP);
+            bindRatioCallback(this);
+            syncDimensionVisibility(this, true);
             scheduleSlots(this);
             return result;
         };
@@ -97,18 +115,33 @@ app.registerExtension({
             try {
                 return configure?.apply(this, args);
             } finally {
-                if (is55) {
-                    arrangeWidgets(this, LAYOUT_GROUP);
-                    syncDimensionVisibility(this, false);
-                }
+                if (is55) arrangeWidgets(this, LAYOUT_GROUP);
+                bindRatioCallback(this);
+                syncDimensionVisibility(this, false);
                 scheduleSlots(this);
             }
+        };
+
+        const onConfigure = proto.onConfigure;
+        proto.onConfigure = function (...args) {
+            const result = onConfigure?.apply(this, args);
+            bindRatioCallback(this);
+            syncDimensionVisibility(this, false);
+            scheduleSlots(this);
+            return result;
         };
 
         const onConn = proto.onConnectionsChange;
         proto.onConnectionsChange = function (...args) {
             const result = onConn?.apply(this, args);
             scheduleSlots(this);
+            return result;
+        };
+
+        const changed = proto.onWidgetChanged;
+        proto.onWidgetChanged = function (name, ...args) {
+            const result = changed?.call(this, name, ...args);
+            if (name === "aspect_ratio") syncDimensionVisibility(this, true);
             return result;
         };
 
@@ -123,13 +156,6 @@ app.registerExtension({
                     values.splice(start, 4, background, format, width, height);
                 }
                 return serialize?.call(this, data);
-            };
-
-            const changed = proto.onWidgetChanged;
-            proto.onWidgetChanged = function (name, ...args) {
-                const result = changed?.call(this, name, ...args);
-                if (name === "aspect_ratio") syncDimensionVisibility(this);
-                return result;
             };
         }
     },

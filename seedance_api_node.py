@@ -29,6 +29,12 @@ except ImportError:
         VIDEO = "VIDEO"
         AUDIO = "AUDIO"
 
+try:
+    from comfy.model_management import throw_exception_if_processing_interrupted as _check_interrupt
+except ImportError:
+    def _check_interrupt():
+        return None
+
 # ============ 代理配置 ============
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -195,8 +201,8 @@ class Seedance2APINode:
                 "duration": ("INT", {"default": -1, "min": -1, "max": 15, "step": 1,
                                      "tooltip": "-1 为智能自动，或填入 4~15 的整数秒（2.5 请使用独立的 Seedance 2.5 节点）"}),
                 "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
-                "generate_audio": ("BOOLEAN", {"default": False,
-                                               "tooltip": "是否生成有声视频"}),
+                "generate_audio": ("BOOLEAN", {"default": True,
+                                               "tooltip": "是否生成原生同步音轨（默认开启，与 Seedance 2.5 / Comfly 一致）"}),
                 "watermark": ("BOOLEAN", {"default": False}),
                 "return_last_frame": ("BOOLEAN", {"default": False,
                                                    "tooltip": "返回视频尾帧图片，可用于视频接力续写"}),
@@ -635,7 +641,9 @@ class Seedance2APINode:
                     f"视频生成超时 ({elapsed:.0f}s)。Task ID: {task_id}，任务可能仍在运行，稍后可查询。"
                 )
 
-            time.sleep(poll_interval)
+            for _ in range(poll_interval):
+                _check_interrupt()
+                time.sleep(1)
 
             try:
                 q_resp = requests.get(query_url, headers=headers, timeout=30)
