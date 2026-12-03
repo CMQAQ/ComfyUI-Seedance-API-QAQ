@@ -203,6 +203,19 @@ ComfyUI-Seedance-API-QAQ/
 
 ## 更新日志（Changelog）
 
+### v2.6.0 (2026-12-03)
+- **新增 `Seed Audio 1.5 API Audio Gen` 独立节点**（由 [@zone-22](https://github.com/zone-22) 贡献）：
+  - 对接火山方舟 `doubao-seed-audio-1-5-261128`（同步接口 `/api/v3/contents/generations`），支持 `text_to_audio`（文生音频）、`reference_to_audio`（图/视频/最多 6 轨音频多模态参考）、`separate_audio`（音频分轨，最多 6 轨）和 `dubbing_video`（30 语种视频翻配、外部 SRT 字幕 / 术语表）；
+  - 支持 `wav / mp3 / ogg_opus` 输出、SRT/JSONL 字幕下载与纯台词提取（`dialogue_text` / `source_dialogue_text`），并附带离线单元测试（`tests/test_seedaudio15_api_node.py`）；
+  - 新增本地视频直连口 `ref_video`（自动复用节点 `api_key` 经团队网关上传换公网 URL）、兼容解析团队网关 `detail.error` 报错、调整 `proxy_config.json` 与 `ARK_API_KEY` 优先级。
+- **内置团队网关默认地址 & 上传鉴权升级**：
+  - 内置团队网关默认地址，`sk-ark-...` 成员密钥在工作流节点填入即可自动路由与上传，无需手动创建 `proxy_config.json`（仍支持通过 `proxy_config.json` 覆盖）；
+  - `SeedanceAssetUpload` 新增可选 `api_key` 输入框，彻底解决无个人配置文件时上传返回 403 的问题。
+- **修复 `Seedream 5.0 / 4.x` 自定义尺寸与 `Seedance 2.0` 默认项**：
+  - `SeedreamAPINode` 补齐 `aspect_ratio=custom` 时的 `custom_width` / `custom_height` 动态显隐与像素范围校验，新增 `output_format`；
+  - `Seedance2APINode` 对齐 `generate_audio` 默认开启并加入任务轮询中断检测。
+- **团队协作规范**：新增 `AGENTS.md` 并加固 `.gitignore`，防止误推密钥、副本文件或破坏性 Git 操作。
+
 ### v2.5.0 (2026-12-02)
 - **新增 `Seedance 2.5 API Video Gen` 独立节点**：
   - 支持 `doubao-seedance-2-5-260628`（旗舰，480p/720p/1080p/4k，4–30s）与 `doubao-seedance-2-5-flash-261115`（快速版，480p/720p）及 `custom_model_id`；
@@ -220,6 +233,7 @@ ComfyUI-Seedance-API-QAQ/
 ## 致谢
 
 - **初始版本**由 [CMQAQ](https://github.com/CMQAQ) 开发
+- **Seed Audio 1.5 节点**由 [zone-22](https://github.com/zone-22) 贡献
 - 视频预览功能依赖 [ComfyUI-VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite)
 
 ### 参考 [Comfly](https://github.com/ainewsto/Comfyui_Comfly) 项目 (`nodes/nodes_doubao.py`) 的部分

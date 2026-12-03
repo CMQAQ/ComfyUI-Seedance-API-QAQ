@@ -24,6 +24,8 @@
 4. **提交前必检 & 谨慎推送**
    - `git commit` 前必须先查看 `git status` 和 `git diff --cached`，逐项确认无敏感信息、无无关文件、无临时副本。
    - 不要使用盲目的 `git add -A` / `git add .`（改为显式 `git add <具体文件>`）。
+   - **新增功能或合入 `main` 时，同步更新 `README.md` 的更新日志（Changelog）**。
+   - **保留真实提交者身份**：禁止使用占位名/默认工具邮箱（如 `DeepSeek Harness`）覆盖或伪造用户的 `git user.name` / `user.email`，确保提交正确关联成员的 GitHub 账号。
    - 小改动确认无误后可推送 `main`；较大重构或不确定是否影响同事工作流时，建议新建分支推送并提 Pull Request 审阅后再合入 `main`。
 
 ---
