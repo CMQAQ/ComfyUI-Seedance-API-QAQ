@@ -34,6 +34,27 @@
 | **Seedance Asset Upload** | 资源预上传节点，上传一次即可在多次生成中复用 URL |
 | **Seedream 5.0 / 4.x API Image Gen** | Seedream 5.0 / 4.x 文生图与多图参考编辑节点（动态 10 图 + 组图） |
 | **Seedream 5.5 API Image Gen** | Seedream 5.5 独立生图节点（1K / 1.5K / 2K 预设 + 原生透明背景 RGBA / MASK + 动态 10 图） |
+| **Seed Audio 1.5 API Audio Gen** | 文生音频、多模态参考、分轨和视频翻配 |
+
+## Seed Audio 1.5 用法
+
+重启 ComfyUI 后搜索 **Seed Audio 1.5 API Audio Gen**（`Volcengine/SeedAudio`）。在方舟开通 `doubao-seed-audio-1-5-261128`。推荐在启动 ComfyUI 的环境中设置 `ARK_API_KEY`，或沿用插件的 `proxy_config.json`；不要在分享的工作流中保存 Key。团队网关须支持同步 `POST /api/v3/contents/generations` 和此模型，并允许足够长的请求超时。节点不自动重试生成请求。
+
+| `mode` | 输入 |
+|---|---|
+| `text_to_audio` | 只填 `prompt`。例：年轻女性用普通话轻声说道：“天快亮了，我们走吧。”最后留一秒轻微风声。 |
+| `reference_to_audio` | `prompt` + 一张图片，或一段视频，或最多六段音频 / 音色。音频和视频可同时参考，图片不能与其他素材混用。`audio_ref_1`–`audio_ref_6` 按端口顺序排列，之后追加 `audio_urls`（每行一个公网 URL、`speaker://` 或 `file://`）。提示词按实际顺序用 `@音频1` 等引用；视频无需写 `@视频`。 |
+| `separate_audio` | `source_audio` 或在 `audio_urls` 填一个公网音频 URL，再用 `prompt` 指定拆分方式，例如“人声一轨，背景音乐一轨，音效一轨”。最多返回 6 轨。 |
+| `dubbing_video` | `video_url` + `target_language`，清空 `prompt`。中/英文源视频可翻配至 30 种语言。可填目标语言 UTF-8 SRT 的 `subtitle_url`，或在 `glossary` 中逐行填 `原词=译词` / 热词，两者互斥。 |
+
+- 文生和参考生成都要写出**具体台词**；模型不自动补写台词，官方教程注明不支持纯音乐生成。提示词最多 10,000 字符，输出最长 6 分钟；生成时长在提示词里描述，不是独立 API 参数。
+- 参考音频为 WAV / MP3，单段 2–30 秒、≤15 MB，合计 ≤180 秒；分轨源音频 2–360 秒、≤90 MB。参考图宽高各 300–6000 px，宽高比 0.4–2.5，单张 ≤10 MB。标准 `Load Audio` / `Load Image` 可直接接本地素材，不需要上传代理。
+- 视频使用公网 `http(s)://` 或已授权的 `tos://`（本地视频可先接 `Seedance Asset Upload` 取得公网 URL）；不能直接填本地路径。按 API 的输入规格：MP4 / MOV，4–360 秒，360p–1080p、12–60 fps，公网文件 ≤200 MB，TOS 对象 ≤1 GB。远程素材的时长、编码和尺寸由方舟校验。视频翻配可能等待约 10 分钟。
+- 节点输出 WAV / MP3 / Ogg Opus（仅 48 kHz）。不提供裸 PCM，因为官方未给出足以可靠解码为 ComfyUI `AUDIO` 的位深与声道规格。分轨和翻配不支持语速、音量或音调调整；输出成品视频时语速需保持 0。
+- `audio` 是第一轨，可直接接 `Preview Audio` / `Save Audio`；`audio_tracks` 是按 API 原顺序返回的轨道列表，轨道类型与说明见 `response_json`。音频、可选视频和字幕会下载到 ComfyUI 的 `output/SeedAudio/`，`output_dir` 指向本次目录。`video` 未请求或未返回时为空。签名下载链接有效期 24 小时，分享 `response_json` 前请留意其中的链接。
+- `subtitles` 选 `srt`（默认）或 `both` 时，节点从方舟返回的 SRT 提取无时间码台词：成片台词通过 `dialogue_text` 输出，并在本次目录保存为 `dialogue.txt`；自动翻配若有原文字幕，则通过 `source_dialogue_text` 输出并保存为 `dialogue_source.txt`。`none`、仅 `jsonl`、分轨、外部 SRT 翻配或方舟未返回有效 SRT 时，不会用提示词替代台词，也不会生成空 TXT。
+
+参考：[官方教程](https://ark.volcengine.com/region:cn-beijing/docs/seed-audio-1-5) · [音频生成 API](https://ark.volcengine.com/region:cn-beijing/docs/generate-audio-api)
 
 ## 安装
 
