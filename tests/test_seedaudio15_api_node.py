@@ -168,16 +168,25 @@ class SeedAudioTests(unittest.TestCase):
             sent_payload = req_fn.call_args.args[0]
             self.assertEqual(sent_payload["content"][0]["video_url"]["url"], "https://tos.example.org/demo.mp4")
 
-        # 2. SeedanceAssetUpload passes optional api_key to /upload even with shared proxy_config.json (no proxy_token)
+        # 2. SeedanceAssetUpload works with ZERO proxy_config.json using built-in default gateway + node api_key
         fake_resp = MagicMock(status_code=200)
         fake_resp.json.return_value = {"url": "https://tos.example.org/uploaded.mp4"}
-        with patch.object(seedance_mod, "_load_proxy_config", return_value={"proxy_url": "http://172.24.21.238:9528"}), \
+        with patch.object(seedance_mod, "_load_proxy_config", return_value=None), \
                 patch.object(seedance_mod, "_video_input_to_bytes", return_value=(b"mp4bytes", "clip.mp4")), \
                 patch.object(seedance_mod.requests, "post", return_value=fake_resp) as post_fn:
+            self.assertEqual(
+                seedance_mod._resolve_api_connection("sk-ark-member"),
+                (seedance_mod.DEFAULT_GATEWAY_URL, "sk-ark-member"),
+            )
+            self.assertEqual(
+                seedance_mod._resolve_api_connection("ark-native-key"),
+                (seedance_mod.DEFAULT_ARK_BASE_URL, "ark-native-key"),
+            )
             out_url, status = seedance_mod.SeedanceAssetUpload().upload_asset(
                 video=object(), api_key="sk-ark-member"
             )
             self.assertEqual((out_url, status), ("https://tos.example.org/uploaded.mp4", "uploaded"))
+            self.assertEqual(post_fn.call_args.args[0], f"{seedance_mod.DEFAULT_GATEWAY_URL}/upload")
             self.assertEqual(post_fn.call_args.kwargs["headers"]["Authorization"], "Bearer sk-ark-member")
             self.assertEqual(post_fn.call_args.kwargs["headers"]["X-Proxy-Token"], "sk-ark-member")
 
