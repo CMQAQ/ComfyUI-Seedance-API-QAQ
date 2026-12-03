@@ -271,12 +271,16 @@ class Seedance2APINode:
             )
 
         proxy_url = (config.get("proxy_url") or config.get("api_base_url") or "").strip().rstrip("/")
-        # 优先使用调用方传入的团队网关 Key (sk-ark-...) 或强制走网关模式下的已登记原生火山 Key，便于后台归属到具体成员
+        # 优先使用调用方传入的团队网关 Key (sk-ark-...) 或强制走网关模式下的已登记原生火山 Key，便于后台归属到具体成员；
+        # 若使用全员公用 proxy_config.json（无 proxy_token/api_key），则兜底透传调用方传入的 Key（兼容直传模式火山 Key）
         caller_tok = (auth_token or "").strip()
+        cfg_tok = (config.get("proxy_token") or config.get("api_key") or "").strip()
         if caller_tok and (caller_tok.startswith(GATEWAY_KEY_PREFIX) or bool(config.get("force_gateway", False))):
             proxy_token = caller_tok
+        elif cfg_tok:
+            proxy_token = cfg_tok
         else:
-            proxy_token = (config.get("proxy_token") or config.get("api_key") or "").strip()
+            proxy_token = caller_tok
 
         if not proxy_url:
             raise Exception("proxy_config.json 中缺少 proxy_url 或 api_base_url")
@@ -295,7 +299,10 @@ class Seedance2APINode:
         )
 
         if resp.status_code != 200:
-            raise Exception(f"代理上传失败 ({resp.status_code}): {resp.text}")
+            hint = ""
+            if resp.status_code == 403 and not proxy_token:
+                hint = "\n提示：当前未提供上传密钥。请在节点 api_key 中填入你的 sk-ark-... 密钥，或在 proxy_config.json 中补充 proxy_token。"
+            raise Exception(f"代理上传失败 ({resp.status_code}): {resp.text}{hint}")
 
         result = resp.json()
         url = result.get("url")
@@ -770,6 +777,7 @@ class SeedanceAssetUpload:
                 "video": (IO.VIDEO, {"tooltip": "上传视频，输出 URL"}),
                 "audio": (IO.AUDIO, {"tooltip": "上传音频，输出 URL"}),
                 "url": ("STRING", {"default": "", "tooltip": "已有的公网 URL，直接透传"}),
+                "api_key": ("STRING", {"default": "", "tooltip": "可选：填入成员 sk-ark-... 密钥（或已开直传的火山 Key）；留空读 proxy_config.json"}),
             },
         }
 
@@ -778,10 +786,12 @@ class SeedanceAssetUpload:
     FUNCTION = "upload_asset"
     CATEGORY = "Volcengine/Seedance"
 
-    def upload_asset(self, image=None, video=None, audio=None, url=""):
+    def upload_asset(self, image=None, video=None, audio=None, url="", api_key=""):
         # 如果已提供 URL，直接透传
         if url and url.strip():
             return (url.strip(), "passed_through")
+
+        auth_token = (api_key or "").strip()
 
         # 优先级：image > video > audio
         if image is not None:
@@ -792,7 +802,7 @@ class SeedanceAssetUpload:
             cache_key = hash(img_bytes)
             if cache_key in self._cache:
                 return (self._cache[cache_key], "cached")
-            result_url = Seedance2APINode._upload_via_proxy(img_bytes, "image.png", "image/png")
+            result_url = Seedance2APINode._upload_via_proxy(img_bytes, "image.png", "image/png", auth_token=auth_token)
             self._cache[cache_key] = result_url
             return (result_url, "uploaded")
 
@@ -802,7 +812,9 @@ class SeedanceAssetUpload:
                 cache_key = hash(file_bytes)
                 if cache_key in self._cache:
                     return (self._cache[cache_key], "cached")
-                result_url = Seedance2APINode._upload_via_proxy(file_bytes, filename or "video.mp4", "video/mp4")
+                result_url = Seedance2APINode._upload_via_proxy(
+                    file_bytes, filename or "video.mp4", "video/mp4", auth_token=auth_token
+                )
                 self._cache[cache_key] = result_url
                 return (result_url, "uploaded")
             raise Exception("无法从视频输入提取字节")
@@ -813,7 +825,9 @@ class SeedanceAssetUpload:
                 cache_key = hash(wav_bytes)
                 if cache_key in self._cache:
                     return (self._cache[cache_key], "cached")
-                result_url = Seedance2APINode._upload_via_proxy(wav_bytes, "audio.wav", "audio/wav")
+                result_url = Seedance2APINode._upload_via_proxy(
+                    wav_bytes, "audio.wav", "audio/wav", auth_token=auth_token
+                )
                 self._cache[cache_key] = result_url
                 return (result_url, "uploaded")
             raise Exception("无法从音频输入提取字节")

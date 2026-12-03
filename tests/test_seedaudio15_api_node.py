@@ -131,6 +131,56 @@ class SeedAudioTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, r"401.*\[REDACTED\].*\[媒体数据\]"):
                 api._request(make_payload(), "", 1200)
 
+    def test_gateway_detail_error_parsing(self):
+        mock = MagicMock(status_code=429)
+        mock.json.return_value = {
+            "detail": {"error": {"code": "ACCESS_OR_BUDGET_DENIED", "message": "成员 [张三] 已达本日预算上限"}}
+        }
+        with patch.object(api, "_resolve_api_connection", return_value=("http://172.24.21.238:9528", "sk-ark-demo")), \
+                patch.object(api.requests, "post", return_value=mock):
+            with self.assertRaisesRegex(RuntimeError, r"429.*ACCESS_OR_BUDGET_DENIED.*本日预算上限"):
+                api._request(make_payload(), "sk-ark-demo", 1200)
+
+    def test_proxy_config_precedes_env_ark_key(self):
+        def fake_resolve(node_key=""):
+            if node_key:
+                return ("https://ark.cn-beijing.volces.com", node_key)
+            return ("http://172.24.21.238:9528", "sk-ark-team-key")
+
+        with patch.dict(os.environ, {"ARK_API_KEY": "ark-personal-env-key"}), \
+                patch.object(api, "_resolve_api_connection", side_effect=fake_resolve):
+            base, key = api._resolve_connection("")
+            self.assertEqual((base, key), ("http://172.24.21.238:9528", "sk-ark-team-key"))
+
+    def test_ref_video_auto_upload_and_asset_upload_api_key(self):
+        seedance_mod = importlib.import_module(f"{plugin.__name__}.seedance_api_node")
+        # 1. SeedAudio15APINode ref_video auto-uploads using node's resolved api_key
+        with patch.object(api, "_resolve_api_connection", return_value=("http://172.24.21.238:9528", "sk-ark-member")), \
+                patch.object(api, "_upload_local_video", return_value="https://tos.example.org/demo.mp4") as upload_fn, \
+                patch.object(api, "_request", return_value={"id": "cg-1"}) as req_fn, \
+                patch.object(api, "_save_result", return_value=("a", [], None, "", "", "{}", "", "")):
+            api.SeedAudio15APINode().generate(
+                "sk-ark-member", "dubbing_video", "", "wav", 44100, False, 0,
+                ref_video=object(),
+            )
+            upload_fn.assert_called_once()
+            self.assertEqual(upload_fn.call_args.args[1], "sk-ark-member")
+            sent_payload = req_fn.call_args.args[0]
+            self.assertEqual(sent_payload["content"][0]["video_url"]["url"], "https://tos.example.org/demo.mp4")
+
+        # 2. SeedanceAssetUpload passes optional api_key to /upload even with shared proxy_config.json (no proxy_token)
+        fake_resp = MagicMock(status_code=200)
+        fake_resp.json.return_value = {"url": "https://tos.example.org/uploaded.mp4"}
+        with patch.object(seedance_mod, "_load_proxy_config", return_value={"proxy_url": "http://172.24.21.238:9528"}), \
+                patch.object(seedance_mod, "_video_input_to_bytes", return_value=(b"mp4bytes", "clip.mp4")), \
+                patch.object(seedance_mod.requests, "post", return_value=fake_resp) as post_fn:
+            out_url, status = seedance_mod.SeedanceAssetUpload().upload_asset(
+                video=object(), api_key="sk-ark-member"
+            )
+            self.assertEqual((out_url, status), ("https://tos.example.org/uploaded.mp4", "uploaded"))
+            self.assertEqual(post_fn.call_args.kwargs["headers"]["Authorization"], "Bearer sk-ark-member")
+            self.assertEqual(post_fn.call_args.kwargs["headers"]["X-Proxy-Token"], "sk-ark-member")
+
 
 if __name__ == "__main__":
     unittest.main()

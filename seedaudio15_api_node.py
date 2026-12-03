@@ -13,7 +13,14 @@ import folder_paths
 import requests
 from PIL import Image
 
-from .seedance_api_node import _check_interrupt, _resolve_api_connection, _waveform_to_wav_bytes
+from .seedance_api_node import (
+    IO,
+    Seedance2APINode,
+    _check_interrupt,
+    _resolve_api_connection,
+    _video_input_to_bytes,
+    _waveform_to_wav_bytes,
+)
 
 MODEL_ID = "doubao-seed-audio-1-5-261128"
 MODES = ["text_to_audio", "reference_to_audio", "separate_audio", "dubbing_video"]
@@ -177,11 +184,50 @@ def build_payload(mode, prompt, output_format, sample_rate, watermark=False, cus
     return payload
 
 
-def _request(payload, api_key, timeout):
-    key = api_key.strip() or os.environ.get("ARK_API_KEY", "")
-    base, key = _resolve_api_connection(key)
+def _resolve_connection(api_key=""):
+    """优先使用节点 api_key 与 proxy_config.json（避免环境变量 ARK_API_KEY 绕过团队网关审计），均未配置时再回退 ARK_API_KEY。"""
+    base, key = _resolve_api_connection(api_key)
     if not key:
-        raise RuntimeError("请配置方舟 API Key（ARK_API_KEY、节点 api_key 或插件现有配置）。")
+        env_key = os.environ.get("ARK_API_KEY", "").strip()
+        if env_key:
+            base, key = _resolve_api_connection(env_key)
+    return base, key
+
+
+def _extract_error_message(result):
+    """兼容火山官方 {"error": {...}} 与团队网关 FastAPI {"detail": {"error": {...}}} 错误结构。"""
+    err = result.get("error")
+    if not err and "detail" in result:
+        detail = result.get("detail")
+        if isinstance(detail, dict):
+            err = detail.get("error") or detail
+        else:
+            err = detail
+    if isinstance(err, dict):
+        code = str(err.get("code") or "").strip()
+        msg = str(err.get("message") or err.get("detail") or "").strip()
+        if code or msg:
+            return f"{code} {msg}".strip()
+        return json.dumps(err, ensure_ascii=False)
+    return str(err or "").strip()
+
+
+def _upload_local_video(ref_video, effective_key):
+    """通过团队网关 /upload 将本地 IO.VIDEO 上传为公网 URL（复用当前节点 Key，免接 SeedanceAssetUpload）。"""
+    file_bytes, filename = _video_input_to_bytes(ref_video)
+    if not file_bytes:
+        raise ValueError("无法从 ref_video 提取本地视频数据，请改用 video_url。")
+    if len(file_bytes) > 200_000_000:
+        raise ValueError("本地视频超过 200 MB，请压缩后重试或改用已授权的 tos:// 地址。")
+    fname = filename or "video.mp4"
+    ctype = "video/quicktime" if fname.lower().endswith(".mov") else "video/mp4"
+    return Seedance2APINode._upload_via_proxy(file_bytes, fname, ctype, auth_token=effective_key)
+
+
+def _request(payload, api_key, timeout):
+    base, key = _resolve_connection(api_key)
+    if not key:
+        raise RuntimeError("请配置方舟 API Key（节点 api_key、proxy_config.json 或 ARK_API_KEY）。")
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(body) > 128_000_000:
         raise ValueError("请求体超过 128 MB，请改用公网素材地址。")
@@ -199,8 +245,7 @@ def _request(payload, api_key, timeout):
     if not isinstance(result, dict):
         raise RuntimeError("Seed Audio 返回了非预期的 JSON 结构。")
     if not 200 <= response.status_code < 300 or result.get("error"):
-        error = result.get("error") or {}
-        message = f"{error.get('code', '')} {error.get('message', '')}" if isinstance(error, dict) else str(error)
+        message = _extract_error_message(result)
         message = re.sub(r"data:(?:audio|image)/[^;\s]+;base64,[A-Za-z0-9+/=]+", "[媒体数据]", message.replace(key, "[REDACTED]"))
         raise RuntimeError(f"Seed Audio API HTTP {response.status_code}：{message[:800]}")
     return result
@@ -294,7 +339,7 @@ class SeedAudio15APINode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "api_key": ("STRING", {"default": "", "tooltip": "留空读取 ARK_API_KEY 或插件现有配置；不要将密钥写进分享的工作流。"}),
+                "api_key": ("STRING", {"default": "", "tooltip": "填 sk-ark-... 自动走团队网关；留空读 proxy_config.json（或 ARK_API_KEY）；不要将密钥写进分享的工作流。"}),
                 "mode": (MODES,),
                 "prompt": ("STRING", {"multiline": True, "default": "", "tooltip": "文生/参考：写完整台词。分轨：描述各轨内容。翻配：留空。"}),
                 "output_format": (list(FORMATS),),
@@ -304,7 +349,8 @@ class SeedAudio15APINode:
                                           "tooltip": "仅用于 ComfyUI 缓存，不是模型种子；保持 fixed 避免意外重新扣费。"}),
             },
             "optional": {
-                "video_url": ("STRING", {"default": "", "tooltip": "参考或翻配视频：公网 HTTP(S) 或已授权的 tos://；不支持本地路径。"}),
+                "video_url": ("STRING", {"default": "", "tooltip": "参考或翻配视频：公网 HTTP(S) 或已授权的 tos://；本地视频可直接接 ref_video。"}),
+                "ref_video": (IO.VIDEO, {"tooltip": "本地参考或翻配视频（自动经团队网关上传换公网 URL，免接 SeedanceAssetUpload；与 video_url 二选一）。"}),
                 "audio_urls": ("STRING", {"default": "", "multiline": True, "tooltip": "每行一个公网音频 URL；参考模式也支持 speaker://、file://，按本地端口之后的顺序编号。"}),
                 "image_url": ("STRING", {"default": ""}),
                 "ref_image": ("IMAGE",),
@@ -325,7 +371,16 @@ class SeedAudio15APINode:
         }
 
     def generate(self, api_key, mode, prompt, output_format, sample_rate, watermark, request_nonce,
-                 timeout_seconds=1200, **kwargs):
+                 timeout_seconds=1200, ref_video=None, **kwargs):
+        if ref_video is not None:
+            if mode not in ("reference_to_audio", "dubbing_video"):
+                raise ValueError("仅 reference_to_audio 和 dubbing_video 模式支持视频输入。")
+            if (kwargs.get("video_url") or "").strip():
+                raise ValueError("请仅提供 ref_video 或 video_url 其中之一，不要同时填写。")
+            if mode == "reference_to_audio" and ((kwargs.get("image_url") or "").strip() or kwargs.get("ref_image") is not None):
+                raise ValueError("参考图片限 1 张，并且不能与音频或视频混用。")
+            _, effective_key = _resolve_connection(api_key)
+            kwargs["video_url"] = _upload_local_video(ref_video, effective_key)
         payload = build_payload(mode, prompt, output_format, sample_rate, watermark, **kwargs)
         result = _request(payload, api_key, timeout_seconds)
         return _save_result(result, output_format)

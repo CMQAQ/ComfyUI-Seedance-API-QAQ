@@ -37,6 +37,7 @@
 | `seedance25_api_node.py` | Seedance 2.5 视频生成节点 |
 | `seedream_api_node.py` | Seedream 5.0 / 4.x 生图节点 |
 | `seedream55_api_node.py` | Seedream 5.5 生图节点 |
+| `seedaudio15_api_node.py` | Seed-Audio 1.5 音频生成 / 分轨 / 视频翻配节点 |
 | `web/seedream55_dimensions.js` | Seedream 节点动态自定义宽高前端联动脚本 |
 | `proxy_config.example.json` | 网关配置示例模板（不含个人 Key） |
 

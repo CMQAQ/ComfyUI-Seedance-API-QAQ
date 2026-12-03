@@ -49,7 +49,7 @@
 
 - 文生和参考生成都要写出**具体台词**；模型不自动补写台词，官方教程注明不支持纯音乐生成。提示词最多 10,000 字符，输出最长 6 分钟；生成时长在提示词里描述，不是独立 API 参数。
 - 参考音频为 WAV / MP3，单段 2–30 秒、≤15 MB，合计 ≤180 秒；分轨源音频 2–360 秒、≤90 MB。参考图宽高各 300–6000 px，宽高比 0.4–2.5，单张 ≤10 MB。标准 `Load Audio` / `Load Image` 可直接接本地素材，不需要上传代理。
-- 视频使用公网 `http(s)://` 或已授权的 `tos://`（本地视频可先接 `Seedance Asset Upload` 取得公网 URL）；不能直接填本地路径。按 API 的输入规格：MP4 / MOV，4–360 秒，360p–1080p、12–60 fps，公网文件 ≤200 MB，TOS 对象 ≤1 GB。远程素材的时长、编码和尺寸由方舟校验。视频翻配可能等待约 10 分钟。
+- 视频可直接连接本地 `ref_video`（自动复用节点 `api_key` 经团队网关上传换公网 URL，无需额外接上传节点），或在 `video_url` 填写公网 `http(s)://` / 已授权的 `tos://`（若单独使用 `Seedance Asset Upload` 节点，也可在其 `api_key` 栏填入成员 `sk-ark-...` 密钥）；不能直接填本地路径。按 API 的输入规格：MP4 / MOV，4–360 秒，360p–1080p、12–60 fps，公网文件 ≤200 MB，TOS 对象 ≤1 GB。远程素材的时长、编码和尺寸由方舟校验。视频翻配可能等待约 10 分钟。
 - 节点输出 WAV / MP3 / Ogg Opus（仅 48 kHz）。不提供裸 PCM，因为官方未给出足以可靠解码为 ComfyUI `AUDIO` 的位深与声道规格。分轨和翻配不支持语速、音量或音调调整；输出成品视频时语速需保持 0。
 - `audio` 是第一轨，可直接接 `Preview Audio` / `Save Audio`；`audio_tracks` 是按 API 原顺序返回的轨道列表，轨道类型与说明见 `response_json`。音频、可选视频和字幕会下载到 ComfyUI 的 `output/SeedAudio/`，`output_dir` 指向本次目录。`video` 未请求或未返回时为空。签名下载链接有效期 24 小时，分享 `response_json` 前请留意其中的链接。
 - `subtitles` 选 `srt`（默认）或 `both` 时，节点从方舟返回的 SRT 提取无时间码台词：成片台词通过 `dialogue_text` 输出，并在本次目录保存为 `dialogue.txt`；自动翻配若有原文字幕，则通过 `source_dialogue_text` 输出并保存为 `dialogue_source.txt`。`none`、仅 `jsonl`、分轨、外部 SRT 翻配或方舟未返回有效 SRT 时，不会用提示词替代台词，也不会生成空 TXT。
