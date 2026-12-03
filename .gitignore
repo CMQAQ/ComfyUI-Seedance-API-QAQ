@@ -9,10 +9,15 @@ build/
 # Config with credentials
 proxy_config.json
 docker/config.json
+.env
+.env.*
 
-# Temp files
+# Temp & local backup copies
 *_seedance_tmp/
 *.tmp
+*.bak
+*的副本*
+*_副本*
 
 # IDE
 .vscode/
